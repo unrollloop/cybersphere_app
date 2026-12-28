@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "CyberSphere",
+    "slug": "cybersphere-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "scheme": "cybersphere",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FCF9F6"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.unrollloop.cybersphere"
+    },
+    "android": {
+      "package": "com.unrollloop.cybersphere",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#FCF9F6"
+      }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow CyberSphere to select cover images for your articles."
+        }
+      ],
+      "expo-web-browser"
+    ]
+  }
+}
