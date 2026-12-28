@@ -72,7 +72,10 @@ export function ProfileDraftsScreen({ navigation }: Props) {
 
   const handleNavSelect = (next: NavTab) => {
     if (next === 'feeds') navigation.navigate('AllFeeds', { tab: 'feeds' });
-    else if (next === 'saved') navigation.navigate('AllFeeds', { tab: 'saved' });
+    else if (next === 'reader' && (published[0] || savedBlogs[0])) {
+      const target = published[0] || savedBlogs[0];
+      navigation.navigate('ArticleDetail', { slug: target.slug });
+    } else if (next === 'saved') navigation.navigate('AllFeeds', { tab: 'saved' });
     else if (next === 'write') navigation.navigate('CreatePost');
   };
 

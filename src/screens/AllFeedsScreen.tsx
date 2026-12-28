@@ -118,6 +118,7 @@ export function AllFeedsScreen({ navigation, route }: Props) {
 
   const handleNavSelect = (tab: NavTab) => {
     if (tab === 'feeds') setActiveTab('feeds');
+    else if (tab === 'reader' && articles.length > 0) openArticle(articles[0]);
     else if (tab === 'saved') setActiveTab('saved');
     else if (tab === 'write') navigation.navigate('CreatePost');
     else if (tab === 'account') navigation.navigate(user ? 'ProfileDrafts' : 'SignInSignUp');
