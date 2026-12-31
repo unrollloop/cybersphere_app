@@ -75,12 +75,43 @@ export function ArticleDetailScreen({ navigation, route }: Props) {
   const lastTapRef = useRef<number>(0);
   const heartScale = useRef(new Animated.Value(0)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
-  const slideX = useRef(new Animated.Value(0)).current;
-  const slideOpacity = useRef(new Animated.Value(1)).current;
+  const dragX = useRef(new Animated.Value(0)).current;
   const articleListRef = useRef(articleList);
   const currentIndexRef = useRef(currentIndex);
   articleListRef.current = articleList;
   currentIndexRef.current = currentIndex;
+
+  // Tinder-style interpolated transforms & stamps
+  const cardRotate = dragX.interpolate({
+    inputRange: [-SCREEN_WIDTH, 0, SCREEN_WIDTH],
+    outputRange: ['-14deg', '0deg', '14deg'],
+    extrapolate: 'clamp',
+  });
+  const nextCardScale = dragX.interpolate({
+    inputRange: [-SCREEN_WIDTH * 0.6, 0, SCREEN_WIDTH * 0.6],
+    outputRange: [1, 0.94, 1],
+    extrapolate: 'clamp',
+  });
+  const nextCardTranslateY = dragX.interpolate({
+    inputRange: [-SCREEN_WIDTH * 0.6, 0, SCREEN_WIDTH * 0.6],
+    outputRange: [0, 14, 0],
+    extrapolate: 'clamp',
+  });
+  const nextCardOpacity = dragX.interpolate({
+    inputRange: [-SCREEN_WIDTH * 0.5, 0, SCREEN_WIDTH * 0.5],
+    outputRange: [1, 0.72, 1],
+    extrapolate: 'clamp',
+  });
+  const nextStampOpacity = dragX.interpolate({
+    inputRange: [-130, -35, 0],
+    outputRange: [1, 0.35, 0],
+    extrapolate: 'clamp',
+  });
+  const prevStampOpacity = dragX.interpolate({
+    inputRange: [0, 35, 130],
+    outputRange: [0, 0.35, 1],
+    extrapolate: 'clamp',
+  });
 
   const loadArticle = useCallback(async (slug: string) => {
     setLoading(true);
@@ -114,71 +145,52 @@ export function ArticleDetailScreen({ navigation, route }: Props) {
     if (list.length === 0) return;
     const bounded = (nextIdx + list.length) % list.length;
     const dir = direction ?? (nextIdx >= currentIndexRef.current ? 'left' : 'right');
-    const outX = dir === 'left' ? -SCREEN_WIDTH * 0.35 : SCREEN_WIDTH * 0.35;
-    const inX = dir === 'left' ? SCREEN_WIDTH * 0.35 : -SCREEN_WIDTH * 0.35;
+    const throwX = dir === 'left' ? -SCREEN_WIDTH * 1.25 : SCREEN_WIDTH * 1.25;
 
-    Animated.parallel([
-      Animated.timing(slideX, {
-        toValue: outX,
-        duration: 150,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideOpacity, {
-        toValue: 0,
-        duration: 140,
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+
+    Animated.timing(dragX, {
+      toValue: throwX,
+      duration: 240,
+      useNativeDriver: true,
+    }).start(() => {
       setCurrentIndex(bounded);
       const target = list[bounded];
       setArticle(target);
       setCurrentSlug(target.slug);
-      slideX.setValue(inX);
-      Animated.parallel([
-        Animated.spring(slideX, {
-          toValue: 0,
-          useNativeDriver: true,
-          speed: 20,
-          bounciness: 4,
-        }),
-        Animated.timing(slideOpacity, {
-          toValue: 1,
-          duration: 190,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      dragX.setValue(0);
     });
-
-    Haptics.selectionAsync().catch(() => {});
-  }, [slideOpacity, slideX]);
+  }, [dragX]);
 
   const panResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_evt, gs) =>
         articleListRef.current.length > 1 &&
-        Math.abs(gs.dx) > 18 &&
-        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.5,
+        Math.abs(gs.dx) > 16 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.4,
       onPanResponderMove: (_evt, gs) => {
-        slideX.setValue(gs.dx * 0.45);
+        dragX.setValue(gs.dx);
       },
       onPanResponderRelease: (_evt, gs) => {
-        if (gs.dx < -65 || gs.vx < -0.5) {
+        if (gs.dx < -95 || gs.vx < -0.55) {
           goToIndex(currentIndexRef.current + 1, 'left');
-        } else if (gs.dx > 65 || gs.vx > 0.5) {
+        } else if (gs.dx > 95 || gs.vx > 0.55) {
           goToIndex(currentIndexRef.current - 1, 'right');
         } else {
-          Animated.spring(slideX, {
+          Animated.spring(dragX, {
             toValue: 0,
             useNativeDriver: true,
-            speed: 20,
+            speed: 18,
+            bounciness: 8,
           }).start();
         }
       },
       onPanResponderTerminate: () => {
-        Animated.spring(slideX, {
+        Animated.spring(dragX, {
           toValue: 0,
           useNativeDriver: true,
-          speed: 20,
+          speed: 18,
+          bounciness: 8,
         }).start();
       },
     })
@@ -375,15 +387,77 @@ export function ArticleDetailScreen({ navigation, route }: Props) {
         .filter(Boolean)
     : [];
 
+  const nextArticle =
+    articleList.length > 1
+      ? articleList[(currentIndex + 1) % articleList.length]
+      : null;
+  const nextCoverUri = getCoverImageUri(nextArticle?.cover_image);
+
   return (
     <View style={styles.root}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}
-      >
+      {/* Peeking Next Article Card (Tinder Deck Depth) */}
+      {nextArticle && (
         <Animated.View
-          {...panResponder.panHandlers}
-          style={{ transform: [{ translateX: slideX }], opacity: slideOpacity }}
+          pointerEvents="none"
+          style={[
+            styles.deckBehind,
+            {
+              opacity: nextCardOpacity,
+              transform: [
+                { scale: nextCardScale },
+                { translateY: nextCardTranslateY },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.heroWrap}>
+            {nextCoverUri ? (
+              <Image source={{ uri: nextCoverUri }} style={styles.heroImg} resizeMode="cover" />
+            ) : (
+              <View style={[styles.heroImg, styles.heroFallback]}>
+                <Ionicons name="shield-half-outline" size={56} color={c.primary} />
+              </View>
+            )}
+            <CurvedArch fill={c.surface} height={34} />
+          </View>
+          <View style={styles.peekBody}>
+            <Text style={styles.catText}>{getPrimaryCategory(nextArticle)}</Text>
+            <Text style={styles.title} numberOfLines={2}>
+              {nextArticle.title}
+            </Text>
+          </View>
+        </Animated.View>
+      )}
+
+      <Animated.View
+        {...panResponder.panHandlers}
+        style={[
+          styles.deckFront,
+          {
+            transform: [{ translateX: dragX }, { rotate: cardRotate }],
+          },
+        ]}
+      >
+        {/* Tinder Stamp Overlays */}
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.stamp, styles.stampPrev, { opacity: prevStampOpacity, top: insets.top + 68 }]}
+        >
+          <Ionicons name="arrow-back" size={16} color={c.secondary} />
+          <Text style={styles.stampPrevText}>PREV</Text>
+        </Animated.View>
+
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.stamp, styles.stampNext, { opacity: nextStampOpacity, top: insets.top + 68 }]}
+        >
+          <Text style={styles.stampNextText}>NEXT</Text>
+          <Ionicons name="arrow-forward" size={16} color={c.primary} />
+        </Animated.View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}
         >
         {/* Full-Bleed Hero Header with Signature Convex Arch */}
         <View style={styles.heroWrap}>
@@ -625,8 +699,8 @@ export function ArticleDetailScreen({ navigation, route }: Props) {
             </Pressable>
           </Pressable>
         ) : null}
-        </Animated.View>
-      </ScrollView>
+        </ScrollView>
+      </Animated.View>
 
       {/* Double-tap heart burst */}
       <Animated.View
@@ -1161,5 +1235,55 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: c.onSecondary,
     fontVariant: ['tabular-nums'],
+  },
+  deckBehind: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: c.surface,
+    borderRadius: radii.xl,
+    overflow: 'hidden',
+  },
+  deckFront: {
+    flex: 1,
+    backgroundColor: c.surface,
+  },
+  peekBody: {
+    paddingHorizontal: spacing.pageMargin,
+    paddingTop: spacing.md,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  stamp: {
+    position: 'absolute',
+    zIndex: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radii.default,
+    borderWidth: 2.5,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+  },
+  stampPrev: {
+    left: 22,
+    borderColor: c.secondary,
+    transform: [{ rotate: '-12deg' }],
+  },
+  stampNext: {
+    right: 22,
+    borderColor: c.primary,
+    transform: [{ rotate: '12deg' }],
+  },
+  stampPrevText: {
+    fontSize: fontSizes.titleMd,
+    fontWeight: '800',
+    color: c.secondary,
+    letterSpacing: 1.2,
+  },
+  stampNextText: {
+    fontSize: fontSizes.titleMd,
+    fontWeight: '800',
+    color: c.primary,
+    letterSpacing: 1.2,
   },
 });
